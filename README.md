@@ -19,10 +19,11 @@ From any terminal (PowerShell or Command Prompt), type:
 
 | Command | What it does |
 |---|---|
-| `clinic` | Starts the API and the web app in two minimised windows, then opens http://localhost:3000 |
+| `clinic` | Starts the API and the web app in the background, then opens http://localhost:3000. They keep running after the terminal is closed. |
 | `clinic stop` | Stops both |
 | `clinic build` | Rebuilds the frontend after code changes, then starts |
 | `clinic seed` | Resets the DEMO clinic data |
+| `clinic logs` | Shows the last lines of `logs/backend.log` and `logs/frontend.log` |
 
 `clinic.cmd` lives in the project root; a small shortcut in `%LOCALAPPDATA%\Microsoft\WindowsApps` (already on the user PATH) makes it available everywhere. On first run it creates the Python environment, installs packages and builds the frontend automatically.
 
@@ -64,8 +65,9 @@ Password for all: `Demo@12345`
 | Nurse | nurse@demo.clinic |
 | Accountant | accounts@demo.clinic |
 | Platform Super Admin | superadmin@tahaclinic.demo |
+| Patient (patient portal, `/portal/login`) | patient@demo.clinic |
 
-The demo clinic is flagged `is_demo` and the UI shows a banner on every page. `python seed.py --reset` recreates it. To start fresh, register a new clinic at `/register`.
+The demo clinics are flagged `is_demo`: the UI shows a banner and every PDF carries a "DEMO · SAMPLE" watermark. The seed also creates two smaller fictional demo clinics (Islamabad, Karachi) so the patient portal directory has choices. `python seed.py --reset` recreates all of them. To start fresh, register a new clinic at `/register`.
 
 ---
 
@@ -112,6 +114,9 @@ See `backend/.env.example` for every variable. Key ones:
 - **Tasks**: kanban board with drag & drop, assignment, deadlines, priority, comments, history. Includes a clinic activity feed.
 - **Settings**: clinic profile and logo, business hours, time zone, currency, appointment rules, notifications, billing/tax/payment methods, security policy, AI settings, integration status, roles matrix, data export (JSON), backup configuration.
 - **Audit logs**: sign-ins, failed logins, lockouts, record access, refunds, role/permission changes, exports. No clinical content or secrets are logged.
+- **Patient portal** (`/portal`): patients create their own account, browse every clinic that is listed on the portal (search by city or speciality), open a clinic to see its doctors, timings and fees, open a doctor's full profile (qualifications, experience, languages, weekly hours, consultations, next free slot) and request a slot. Online bookings arrive as *Pending* (marked "Online" in the clinic's appointment list) and the owner, admins, reception and the doctor are notified. Patients can cancel upcoming bookings and download their appointment slip, invoices and payment receipts. A portal account uses its own token type and cookie, so it can never call staff endpoints; booking creates a separate patient record per clinic, never linked to an existing chart by email. Each clinic controls this under **Settings → Patient portal** (listed / online booking / about text).
+- **Printed documents**: invoices, payment receipts and appointment slips are generated as real stationery: letterhead with logo, numbered document box, amount in words ("Rupees Four Thousand Five Hundred Only"), PAID / UNPAID / CONFIRMED stamp, QR verification code, signature block, clinic-local times.
+- **Database explorer** (`/database`, owner and super admin only): browse every table read-only, search all columns, sort, view a full row and export any table to CSV. Owners see only their own clinic's rows; password hashes, tokens and keys are always hidden. CSV exports are audit-logged.
 
 ## Taha AI Assistant (Taha Bot)
 

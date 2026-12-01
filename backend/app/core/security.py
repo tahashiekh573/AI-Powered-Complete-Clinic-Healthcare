@@ -75,3 +75,21 @@ def generate_token(nbytes: int = 32) -> str:
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+PATIENT_TOKEN_DAYS = 7
+
+
+def create_patient_token(account_id: int, version: int, days: int = PATIENT_TOKEN_DAYS) -> str:
+    """Portal token for a patient account. A separate `type` means it can never be used as a staff token."""
+    now = datetime.now(timezone.utc)
+    payload = {"sub": str(account_id), "ver": version, "iat": now, "exp": now + timedelta(days=days), "type": "patient"}
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_patient_token(token: str) -> dict | None:
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    return payload if payload.get("type") == "patient" else None

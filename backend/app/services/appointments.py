@@ -38,7 +38,7 @@ def appt_out(a: Appointment, with_history: bool = False) -> dict:
         "service_id": a.service_id, "service_name": a.service.name if a.service else None,
         "starts_at": a.starts_at, "ends_at": a.ends_at, "duration_minutes": a.duration_minutes,
         "appointment_type": a.appointment_type, "status": a.status, "status_label": STATUS_LABELS.get(a.status, a.status),
-        "reason": a.reason, "notes": a.notes, "cancellation_reason": a.cancellation_reason, "queue_number": a.queue_number,
+        "reason": a.reason, "notes": a.notes, "source": a.source, "cancellation_reason": a.cancellation_reason, "queue_number": a.queue_number,
         "checked_in_at": a.checked_in_at, "started_at": a.started_at, "completed_at": a.completed_at,
         "created_at": a.created_at, "updated_at": a.updated_at, "allowed_transitions": sorted(TRANSITIONS.get(a.status, set())),
     }

@@ -1,5 +1,6 @@
 """Doctor management: profiles, schedules, time off, availability and performance."""
 from datetime import date, datetime, time
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr, Field, model_validator
@@ -44,6 +45,8 @@ class DoctorIn(BaseModel):
     license_number: str = Field(default="", max_length=80)
     slot_duration: int = Field(default=30, ge=5, le=240)
     color: str = Field(default="#0ea5e9", pattern=r"^#[0-9a-fA-F]{6}$")
+    gender: Literal["", "male", "female", "other"] = ""
+    languages: str = Field(default="", max_length=200)
     is_active: bool = True
     schedules: list[ScheduleSlot] | None = None
     invite_user: bool = False
@@ -72,6 +75,7 @@ def doctor_out(d: Doctor, extra: dict | None = None) -> dict:
         "specialization": d.specialization, "qualifications": d.qualifications, "experience_years": d.experience_years,
         "consultation_fee": money(d.consultation_fee), "bio": d.bio, "license_number": d.license_number,
         "slot_duration": d.slot_duration, "color": d.color, "is_active": d.is_active, "user_id": d.user_id,
+        "gender": d.gender, "languages": d.languages,
         "has_login": d.user_id is not None,
         "schedules": [{"id": s.id, "weekday": s.weekday, "start_time": s.start_time.strftime("%H:%M"),
                        "end_time": s.end_time.strftime("%H:%M")} for s in d.schedules],

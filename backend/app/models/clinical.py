@@ -27,6 +27,8 @@ class Doctor(TimestampMixin, Base):
     license_number: Mapped[str] = mapped_column(String(80), default="")
     slot_duration: Mapped[int] = mapped_column(Integer, default=30)
     color: Mapped[str] = mapped_column(String(20), default="#0ea5e9")
+    gender: Mapped[str] = mapped_column(String(20), default="")
+    languages: Mapped[str] = mapped_column(String(200), default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     department = relationship("Department")
@@ -89,6 +91,9 @@ class Patient(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)  # active|archived
     is_walk_in: Mapped[bool] = mapped_column(Boolean, default=False)
     communication_opt_in: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Set when the patient booked through the patient portal (one portal account -> one record per clinic).
+    portal_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("patient_accounts.id", ondelete="SET NULL"), nullable=True, index=True)
 
     assigned_doctor = relationship("Doctor")
 
@@ -155,6 +160,7 @@ class Appointment(TimestampMixin, Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reminders_sent: Mapped[list] = mapped_column(JSON, default=list)
     follow_up_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[str] = mapped_column(String(20), default="staff")  # staff|portal|ai
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     patient = relationship("Patient")

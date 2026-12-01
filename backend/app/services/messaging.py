@@ -7,6 +7,7 @@ import logging
 import re
 import smtplib
 import ssl
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from email.message import EmailMessage
@@ -86,9 +87,17 @@ def channel_status() -> dict[str, bool]:
 
 # ------------------------------------------------------------------ transports
 
+# After the SMTP server rejects our login, stop retrying for a while: hammering Gmail with a wrong password only floods
+# the log and gets the account temporarily blocked (Gmail then answers 454 "too many login attempts").
+EMAIL_AUTH_PAUSE_SECONDS = 15 * 60
+_email_auth_block: dict = {"until": 0.0, "error": ""}
+
+
 def send_email(to: str, subject: str, body: str) -> SendResult:
     if not settings.email_configured:
         return SendResult(False, error="Email (SMTP) is not configured. Set SMTP_* variables in the backend .env.", not_configured=True)
+    if time.monotonic() < _email_auth_block["until"]:
+        return SendResult(False, error=_email_auth_block["error"])
     msg = EmailMessage()
     msg["From"] = settings.SMTP_FROM
     msg["To"] = to
@@ -114,11 +123,14 @@ def send_email(to: str, subject: str, body: str) -> SendResult:
             s.send_message(msg)
         return SendResult(True)
     except smtplib.SMTPAuthenticationError as exc:
-        log.warning("Email login rejected by SMTP server (%s)", exc.smtp_code)
         hint = (" For Gmail, SMTP_PASSWORD must be a 16-character App Password from https://myaccount.google.com/apppasswords "
                 "created for the same Gmail account as SMTP_USER (2-Step Verification must be on), not your normal password."
                 if "gmail" in settings.SMTP_HOST else "")
-        return SendResult(False, error=f"Email login rejected ({exc.smtp_code}): username or password not accepted.{hint}")
+        error = f"Email login rejected ({exc.smtp_code}): username or password not accepted.{hint}"
+        _email_auth_block.update(until=time.monotonic() + EMAIL_AUTH_PAUSE_SECONDS, error=error)
+        log.warning("Email login rejected by SMTP server (%s); pausing email for %s min",
+                    exc.smtp_code, EMAIL_AUTH_PAUSE_SECONDS // 60)
+        return SendResult(False, error=error)
     except Exception as exc:  # noqa: BLE001
         log.warning("Email send failed: %s", type(exc).__name__)
         return SendResult(False, error=f"Email delivery failed: {type(exc).__name__}: {str(exc)[:200]}")

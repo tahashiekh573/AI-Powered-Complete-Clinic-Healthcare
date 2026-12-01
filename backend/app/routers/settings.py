@@ -126,6 +126,12 @@ class AISettingsIn(BaseModel):
     allow_data_queries: bool
 
 
+class PortalSettingsIn(BaseModel):
+    listed: bool
+    online_booking: bool
+    about: str = Field(default="", max_length=1500)
+
+
 class BackupSettingsIn(BaseModel):
     enabled: bool
     frequency: Literal["daily", "weekly", "monthly"]
@@ -133,7 +139,8 @@ class BackupSettingsIn(BaseModel):
 
 
 SECTIONS = {"business_hours": BusinessHoursIn, "appointments": AppointmentSettingsIn, "notifications": NotificationSettingsIn,
-            "billing": BillingSettingsIn, "security": SecuritySettingsIn, "ai": AISettingsIn, "backup": BackupSettingsIn}
+            "billing": BillingSettingsIn, "security": SecuritySettingsIn, "ai": AISettingsIn, "backup": BackupSettingsIn,
+            "portal": PortalSettingsIn}
 
 
 def integrations() -> dict:

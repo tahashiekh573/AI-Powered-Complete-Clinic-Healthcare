@@ -45,6 +45,11 @@ DEFAULT_CLINIC_SETTINGS: dict = {
         "session_timeout_minutes": 30,
         "password_min_length": 8,
     },
+    "portal": {
+        "listed": True,          # show this clinic in the patient portal directory
+        "online_booking": True,  # let signed-in portal patients book appointments
+        "about": "",
+    },
     "ai": {
         "enabled": True,
         "allow_data_queries": True,

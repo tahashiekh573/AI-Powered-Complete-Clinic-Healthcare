@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # Tried in order when the primary model is overloaded (503) or rate-limited (429).
     GEMINI_FALLBACK_MODELS: str = "gemini-3.1-flash-lite,gemini-3.5-flash"
     GEMINI_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    # Natural voice for Taha Bot (Gemini text-to-speech)
+    GEMINI_TTS_MODEL: str = "gemini-3.8-flash-tts"
+    GEMINI_TTS_FALLBACK_MODELS: str = "gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts"
+    GEMINI_TTS_VOICE: str = "Leda"
 
     # Subscription payment provider (disabled until configured)
     PAYMENT_PROVIDER: str = ""
@@ -87,7 +91,8 @@ class Settings(BaseSettings):
 
     @property
     def email_configured(self) -> bool:
-        return bool(self.SMTP_HOST and self.SMTP_FROM)
+        # A login user without a password cannot authenticate, so treat it as "not configured" (clear setup message).
+        return bool(self.SMTP_HOST and self.SMTP_FROM and (self.SMTP_PASSWORD or not self.SMTP_USER))
 
     @property
     def sms_configured(self) -> bool:

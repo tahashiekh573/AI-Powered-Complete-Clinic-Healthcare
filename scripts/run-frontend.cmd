@@ -19,4 +19,4 @@ goto :eof
 :error
 echo.
 echo  Frontend failed to start. See the messages above.
-pause
+if /i not "%~1"=="bg" pause

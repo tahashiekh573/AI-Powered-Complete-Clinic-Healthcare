@@ -19,15 +19,34 @@ from app.core.permissions import Role
 from app.core.security import hash_password
 from app.models import (
     ActivityLog, Appointment, AppointmentEvent, Clinic, Department, Doctor, DoctorSchedule, InventoryItem, Invoice, InvoiceItem,
-    MedicalRecord, Notification, Patient, PatientNote, Payment, Service, StockMovement, Supplier, Task, User,
+    MedicalRecord, Notification, Patient, PatientAccount, PatientNote, Payment, Service, StockMovement, Supplier, Task, User,
 )
 from app.models.base import utcnow
 from app.services.clinic import clinic_now, new_trial_subscription
 from app.services.messaging import ensure_default_templates
+from app.services.scheduling import available_slots
 
 DEMO_SLUG = "taha-demo-clinic"
 PASSWORD = "Demo@12345"
 SUPER_ADMIN_EMAIL = "superadmin@tahaclinic.demo"
+PATIENT_EMAIL = "patient@demo.clinic"
+
+# Extra fictional demo clinics so the patient portal directory has more than one choice.
+EXTRA_CLINICS = [
+    {"slug": "green-valley-family-hospital-demo", "name": "Green Valley Family Hospital", "type": "hospital", "city": "Islamabad",
+     "address": "Plot 12, Street 7, F-8 Markaz", "phone": "+92 51 2200 4455", "email": "care@greenvalley.demo",
+     "about": "A family hospital offering general medicine, women's health and children's care under one roof. (Demo clinic)",
+     "doctors": [("Dr. Mehreen Aslam", "Gynecology", "Gynecologist", "MBBS, FCPS (Obs & Gynae)", 14, 3500, "female", "English, Urdu"),
+                 ("Dr. Kashif Nawaz", "General Medicine", "Family Physician", "MBBS, MRCGP", 11, 2000, "male", "English, Urdu, Punjabi"),
+                 ("Dr. Sobia Hashmi", "Pediatrics", "Child Specialist", "MBBS, FCPS (Paeds)", 7, 2500, "female", "English, Urdu"),
+                 ("Dr. Hamid Farooq", "Cardiology", "Consultant Cardiologist", "MBBS, FCPS, FACC", 20, 5000, "male", "English, Urdu")]},
+    {"slug": "sea-breeze-medical-centre-demo", "name": "Sea Breeze Medical Centre", "type": "multi_specialty", "city": "Karachi",
+     "address": "Shop 4, Block 5, Clifton", "phone": "+92 21 3580 7788", "email": "hello@seabreeze.demo",
+     "about": "Walk-in friendly medical centre for skin, teeth and bone & joint care. (Demo clinic)",
+     "doctors": [("Dr. Rida Siddiqui", "Dermatology", "Consultant Dermatologist", "MBBS, FCPS (Derm)", 9, 3000, "female", "English, Urdu, Sindhi"),
+                 ("Dr. Imran Baig", "Dentistry", "Dental Surgeon", "BDS, MSc (Orthodontics)", 12, 2500, "male", "English, Urdu"),
+                 ("Dr. Junaid Abbasi", "Orthopedics", "Orthopedic Surgeon", "MBBS, FCPS (Ortho)", 16, 4000, "male", "English, Urdu")]},
+]
 rng = random.Random(42)
 
 FIRST_M = ["Ahmed", "Ali", "Hassan", "Usman", "Bilal", "Hamza", "Omar", "Faisal", "Imran", "Kamran", "Zain", "Saad", "Tariq", "Junaid",
@@ -69,13 +88,15 @@ DOCTORS = [
 
 
 def reset(db):
-    c = db.execute(select(Clinic).where(Clinic.slug == DEMO_SLUG)).scalar_one_or_none()
-    if c:
-        # Every tenant table has ON DELETE CASCADE on clinic_id, so a single core DELETE removes the tenant.
-        from sqlalchemy import delete
-        db.execute(delete(Clinic).where(Clinic.id == c.id))
-        db.commit()
-        print("Deleted existing demo clinic.")
+    from sqlalchemy import delete
+    # Every tenant table has ON DELETE CASCADE on clinic_id, so a single core DELETE removes a tenant.
+    slugs = [DEMO_SLUG] + [x["slug"] for x in EXTRA_CLINICS]
+    ids = [c.id for c in db.execute(select(Clinic).where(Clinic.slug.in_(slugs))).scalars()]
+    if ids:
+        db.execute(delete(Clinic).where(Clinic.id.in_(ids)))
+        print(f"Deleted {len(ids)} existing demo clinic(s).")
+    db.execute(delete(PatientAccount).where(PatientAccount.email == PATIENT_EMAIL))
+    db.commit()
 
 
 def seed():
@@ -361,14 +382,93 @@ def seed():
                            message=f"Patient {p.full_name} ({p.patient_code}) registered", entity_type="patient", entity_id=p.id, created_at=p.created_at))
 
     db.commit()
-    print("\nDemo data created (clinic is flagged as DEMO).")
+    seed_portal(db, clinic, patients, pw)
+    print("\nDemo data created (clinics are flagged as DEMO).")
     print(f"  Appointments: {len(appts)}  Patients: {len(patients)}  Doctors: {len(doctors)}  Invoices: {inv_n}")
     print(f"\n  Password for all demo accounts: {PASSWORD}")
     for email, role in [("owner@demo.clinic", "Clinic Owner"), ("admin@demo.clinic", "Administrator"), ("sara.ali@demo.clinic", "Doctor"),
                         ("reception@demo.clinic", "Receptionist"), ("nurse@demo.clinic", "Nurse"), ("accounts@demo.clinic", "Accountant"),
                         (SUPER_ADMIN_EMAIL, "Platform Super Admin")]:
         print(f"    {role:<22} {email}")
+    print(f"\n  Patient portal (http://localhost:3000/portal/login): {PATIENT_EMAIL}")
     db.close()
+
+
+def _weekly(d: Doctor, days: list[int], morning=True, evening=True) -> None:
+    for wd in days:
+        if wd == 5:
+            d.schedules.append(DoctorSchedule(weekday=wd, start_time=time(10), end_time=time(14)))
+            continue
+        if morning:
+            d.schedules.append(DoctorSchedule(weekday=wd, start_time=time(9), end_time=time(13)))
+        if evening:
+            d.schedules.append(DoctorSchedule(weekday=wd, start_time=time(17), end_time=time(21)))
+
+
+def seed_portal(db, main_clinic: Clinic, patients: list[Patient], pw: str) -> None:
+    """Extra demo clinics for the directory + one demo patient account linked to a patient with real history."""
+    for spec in EXTRA_CLINICS:
+        c = Clinic(name=spec["name"], slug=spec["slug"], clinic_type=spec["type"], email=spec["email"], phone=spec["phone"],
+                   address=spec["address"], city=spec["city"], country="Pakistan", timezone="Asia/Karachi", currency="PKR", is_demo=True,
+                   settings={"portal": {"listed": True, "online_booking": True, "about": spec["about"]},
+                             "billing": {"tax_label": "GST", "invoice_footer": f"Thank you for choosing {spec['name']}. This is demo data."}})
+        db.add(c)
+        db.flush()
+        sub = new_trial_subscription(c.id)
+        sub.plan, sub.status = "professional", "active"
+        sub.current_period_end = utcnow() + timedelta(days=30)
+        db.add(sub)
+        ensure_default_templates(db, c.id)
+        db.add(User(clinic_id=c.id, email=f"owner@{spec['slug'].split('-')[0]}.demo", full_name=f"{spec['name']} Admin",
+                    role=Role.OWNER.value, password_hash=pw, status="active", email_verified=True, job_title="Clinic Owner"))
+        made = {}
+        for name, dept, title, qual, exp, fee, gender, langs in spec["doctors"]:
+            src = next(x for x in DEPARTMENTS if x[0] == dept)
+            if dept not in made:
+                made[dept] = Department(clinic_id=c.id, name=dept, description=src[1], color=src[2])
+                db.add(made[dept])
+                db.flush()
+                for sname, price, dur, consult in src[3]:
+                    db.add(Service(clinic_id=c.id, department_id=made[dept].id, name=sname, price=Decimal(price), duration_minutes=dur,
+                                   is_consultation=consult, code=sname[:3].upper() + str(rng.randint(10, 99))))
+            d = Doctor(clinic_id=c.id, department_id=made[dept].id, full_name=name, specialization=title, qualifications=qual,
+                       experience_years=exp, consultation_fee=Decimal(fee), gender=gender, languages=langs, color=src[2],
+                       slot_duration=20,
+                       bio=f"{name} is a {title.lower()} with {exp} years of clinical experience, known for clear explanations "
+                           f"and patient-friendly care. (Demo profile)", license_number=f"PMDC-{rng.randint(10000, 99999)}")
+            _weekly(d, sorted(rng.sample([0, 1, 2, 3, 4, 5], 4)), morning=rng.random() < 0.7, evening=True)
+            db.add(d)
+    main_clinic.settings = {**(main_clinic.settings or {}), "portal": {
+        "listed": True, "online_booking": True,
+        "about": "Multi-specialty clinic in Gulberg with seven departments, on-site ECG and same-day appointments. (Demo clinic)"}}
+    for d in db.execute(select(Doctor).where(Doctor.clinic_id == main_clinic.id)).scalars():
+        d.gender = "female" if d.full_name.split()[1] in ("Sara", "Hina", "Ayesha") else "male"
+        d.languages = "English, Urdu"
+
+    # Demo patient: link the portal account to a demo patient who has visits and a paid bill, so every page has data.
+    paid = db.execute(select(Invoice).where(Invoice.clinic_id == main_clinic.id, Invoice.status == "paid")
+                      .order_by(Invoice.id.desc())).scalars().first()
+    p = db.get(Patient, paid.patient_id) if paid else patients[0]
+    acct = PatientAccount(email=PATIENT_EMAIL, password_hash=pw, full_name=p.full_name, phone=p.phone, gender=p.gender,
+                          date_of_birth=p.date_of_birth, city=p.city or "Lahore", address=p.address)
+    db.add(acct)
+    db.flush()
+    p.portal_account_id = acct.id
+    # one upcoming online booking waiting for the clinic to confirm
+    doc = db.execute(select(Doctor).where(Doctor.clinic_id == main_clinic.id).order_by(Doctor.id)).scalars().first()
+    day = clinic_now(main_clinic).date()
+    for i in range(2, 12):
+        slot = next((x for x in available_slots(db, main_clinic, doc, day + timedelta(days=i)) if x["available"]), None)
+        if slot:
+            start = datetime.combine(day + timedelta(days=i), time.fromisoformat(slot["start"]))
+            a = Appointment(clinic_id=main_clinic.id, patient_id=p.id, doctor_id=doc.id, department_id=doc.department_id,
+                            starts_at=start, ends_at=start + timedelta(minutes=doc.slot_duration), duration_minutes=doc.slot_duration,
+                            appointment_type="follow_up", status="pending", reason="Follow-up on previous visit", source="portal")
+            a.history.append(AppointmentEvent(event="created", to_status="pending", details="Booked online by the patient"))
+            db.add(a)
+            break
+    db.commit()
+    print(f"Portal demo: {len(EXTRA_CLINICS)} extra demo clinics; patient account {PATIENT_EMAIL} linked to {p.full_name} ({p.patient_code}).")
 
 
 if __name__ == "__main__":

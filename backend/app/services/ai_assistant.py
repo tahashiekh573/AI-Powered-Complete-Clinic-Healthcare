@@ -85,7 +85,7 @@ TOOLS: list[dict] = [
          "page": {"type": "string", "enum": ["dashboard", "patients", "new_patient", "appointments", "new_appointment", "calendar", "doctors",
                                              "new_doctor", "staff", "reception", "queue", "billing", "new_invoice", "departments", "services",
                                              "medical_records", "inventory", "tasks", "notifications", "reports", "settings", "subscription",
-                                             "audit_logs", "profile"]},
+                                             "audit_logs", "database", "profile"]},
          "patient_id": {"type": "integer"}, "appointment_id": {"type": "integer"}, "invoice_id": {"type": "integer"}},
          "required": ["page"]}},
 ]
@@ -95,14 +95,14 @@ PAGES = {"dashboard": "/dashboard", "patients": "/patients", "new_patient": "/pa
          "staff": "/staff", "reception": "/reception", "queue": "/reception/queue", "billing": "/billing", "new_invoice": "/billing?new=1",
          "departments": "/departments", "services": "/services", "medical_records": "/medical-records", "inventory": "/inventory",
          "tasks": "/tasks", "notifications": "/notifications", "reports": "/reports", "settings": "/settings", "subscription": "/subscription",
-         "audit_logs": "/audit-logs", "profile": "/profile"}
+         "audit_logs": "/audit-logs", "database": "/database", "profile": "/profile"}
 
 PAGE_PERMS = {
     "dashboard": "dashboard.view", "patients": "patients.view", "new_patient": "patients.create", "appointments": "appointments.view",
     "new_appointment": "appointments.manage", "calendar": "appointments.view", "doctors": "doctors.view", "new_doctor": "doctors.manage",
     "staff": "staff.view", "reception": "appointments.view", "queue": "appointments.view", "billing": "billing.view",
     "new_invoice": "billing.manage", "medical_records": "medical_records.view", "inventory": "inventory.view", "reports": "reports.view",
-    "settings": "settings.view", "subscription": "settings.view", "audit_logs": "audit.view",
+    "settings": "settings.view", "subscription": "settings.view", "audit_logs": "audit.view", "database": "database.view",
 }
 
 DATA_TOOLS = {"get_appointments", "search_patients", "get_pending_payments", "get_revenue", "get_dashboard_summary",

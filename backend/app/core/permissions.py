@@ -53,6 +53,7 @@ PERMISSIONS: dict[str, str] = {
     "audit.view": "View audit logs",
     "subscription.manage": "Manage subscription",
     "data.export": "Export clinic data",
+    "database.view": "Browse the database (read-only, secrets masked)",
     "ai.use": "Use Taha AI Assistant",
 }
 
@@ -61,7 +62,7 @@ ALL = set(PERMISSIONS)
 ROLE_PERMISSIONS: dict[Role, set[str]] = {
     Role.SUPER_ADMIN: set(ALL),
     Role.OWNER: set(ALL),
-    Role.ADMIN: ALL - {"subscription.manage", "data.export"},
+    Role.ADMIN: ALL - {"subscription.manage", "data.export", "database.view"},
     Role.DOCTOR: {
         "dashboard.view", "patients.view", "patients.create", "patients.edit",
         "medical_records.view", "medical_records.edit",

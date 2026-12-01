@@ -12,6 +12,7 @@ from app.core.deps import ACCESS_COOKIE
 from app.routers import (
     ai, appointments, auth, billing, dashboard, departments, doctors, inventory, medical_records, notifications,
     patients, platform, reception, reports, settings as settings_router, staff, subscription, tasks, audit_logs,
+    database, portal,
 )
 from app.services import scheduler, storage
 
@@ -21,7 +22,8 @@ log = logging.getLogger("tcms")
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 # Public endpoints that never use the session cookie for authorisation.
 CSRF_EXEMPT = ("/api/auth/login", "/api/auth/register", "/api/auth/forgot-password", "/api/auth/reset-password",
-               "/api/auth/verify-email", "/api/auth/accept-invite")
+               "/api/auth/verify-email", "/api/auth/accept-invite",
+               "/api/portal/auth/login", "/api/portal/auth/register")
 
 FIELD_LABELS = {"__root__": "Request"}
 
@@ -65,7 +67,7 @@ async def security_middleware(request: Request, call_next):
         request.method in MUTATING
         and request.url.path.startswith("/api/")
         and request.url.path not in CSRF_EXEMPT
-        and (ACCESS_COOKIE in request.cookies or "tcms_refresh" in request.cookies)
+        and (ACCESS_COOKIE in request.cookies or "tcms_refresh" in request.cookies or "tcms_patient" in request.cookies)
         and not request.headers.get("authorization")
         and request.headers.get("x-requested-with") != "tcms"
     ):
@@ -106,7 +108,7 @@ for r in (
     auth.router, auth.profile_router, dashboard.router, patients.router, doctors.router, staff.router,
     appointments.router, reception.router, billing.router, departments.router, medical_records.router,
     notifications.router, reports.router, inventory.router, tasks.router, settings_router.router,
-    subscription.router, audit_logs.router, ai.router, platform.router,
+    subscription.router, audit_logs.router, ai.router, platform.router, database.router, portal.router,
 ):
     app.include_router(r, prefix="/api")
 

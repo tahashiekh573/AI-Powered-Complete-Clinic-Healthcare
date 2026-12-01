@@ -1,5 +1,6 @@
 """Taha AI Assistant endpoints: chat, conversation history and status."""
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,6 +11,7 @@ from app.core.deps import CurrentUser, require
 from app.core.ratelimit import rate_limit
 from app.models import AIConversation, AIMessage
 from app.services.ai_assistant import run_chat
+from app.services.tts import synthesize, tts_available
 from app.services.ai_knowledge import page_context
 from app.services.audit import audit
 from app.services.clinic import clinic_settings
@@ -22,6 +24,10 @@ class ChatIn(BaseModel):
     conversation_id: int | None = None
     page: str | None = Field(default=None, max_length=200)
     last_error: str | None = Field(default=None, max_length=500)
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
 
 
 class ActionResultIn(BaseModel):
@@ -47,7 +53,7 @@ def status(page: str | None = None, cu: CurrentUser = Depends(require("ai.use"))
     _, suggestions = page_context(page)
     enabled = clinic_settings(cu.clinic)["ai"].get("enabled", True)
     return {"configured": settings.ai_configured, "enabled": enabled, "model": settings.ai_model if settings.ai_configured else None, "provider": settings.ai_provider_label,
-            "suggestions": suggestions,
+            "suggestions": suggestions, "natural_voice": tts_available(),
             "setup_message": None if settings.ai_configured else
             f"Taha AI Assistant needs a {settings.ai_provider_label} API key. Ask your administrator to set {settings.ai_key_var} in backend/.env and restart the API."}
 
@@ -117,3 +123,9 @@ def action_result(conv_id: int, data: ActionResultIn, cu: CurrentUser = Depends(
     db.commit()
     db.refresh(m)
     return msg_out(m)
+
+
+@router.post("/speak", dependencies=[Depends(rate_limit("tts", 40, 60))])
+def speak(data: SpeakIn, _: CurrentUser = Depends(require("ai.use"))):
+    """Natural voice (WAV) for Taha Bot's replies. The client falls back to the browser voice on any error."""
+    return Response(synthesize(data.text), media_type="audio/wav", headers={"Cache-Control": "private, max-age=600"})

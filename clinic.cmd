@@ -4,11 +4,13 @@ rem    clinic          start backend + frontend and open the browser
 rem    clinic stop     stop both
 rem    clinic build    rebuild the frontend (after code changes), then start
 rem    clinic seed     reset the DEMO clinic data
+rem    clinic logs     show the last lines of the server logs
 setlocal
 set "ROOT=F:\AI-Powered Complete Clinic & Healthcare"
 
 if /i "%~1"=="stop" goto :stop
 if /i "%~1"=="seed" goto :seed
+if /i "%~1"=="logs" goto :logs
 if /i "%~1"=="build" (
   call :stop >nul 2>&1
   if exist "%ROOT%\frontend\.next\BUILD_ID" del /q "%ROOT%\frontend\.next\BUILD_ID"
@@ -22,18 +24,26 @@ if errorlevel 1 (
 )
 
 echo Starting Taha Clinic Management System...
-rem /d sets the working folder; running the bare file name avoids cmd splitting the path at the "&".
-start "Taha Clinic API" /min /d "%ROOT%\scripts" run-backend.cmd
-start "Taha Clinic Web" /min /d "%ROOT%\scripts" run-frontend.cmd
+rem Servers run in the background, detached from this terminal, so they keep running after it closes.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\scripts\launch.ps1" -Root "%ROOT%"
+if errorlevel 1 goto :eof
 
 echo Waiting for the app to be ready...
 powershell -NoProfile -Command "$t=0; while($t -lt 600){ try { $r=Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:3000/api/health; if($r.StatusCode -eq 200){ exit 0 } } catch {}; Start-Sleep 2; $t+=2 }; exit 1"
 if errorlevel 1 (
-  echo The app did not start. Check the "Taha Clinic API" and "Taha Clinic Web" windows for errors.
+  echo The app did not start. Last lines of the logs:
+  call :logs
   goto :eof
 )
-echo Ready: http://localhost:3000
+echo Ready: http://localhost:3000   (keeps running in the background; "clinic stop" to stop)
 start "" http://localhost:3000
+goto :eof
+
+:logs
+echo ---- backend (logs\backend.log) ----
+powershell -NoProfile -Command "Get-Content -Tail 15 -LiteralPath '%ROOT%\logs\backend.log' -ErrorAction SilentlyContinue"
+echo ---- frontend (logs\frontend.log) ----
+powershell -NoProfile -Command "Get-Content -Tail 15 -LiteralPath '%ROOT%\logs\frontend.log' -ErrorAction SilentlyContinue"
 goto :eof
 
 :stop
